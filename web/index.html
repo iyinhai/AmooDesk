@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amoo Desk</title>
+<link rel="stylesheet" href="/app.css"><script src="/icons.js" defer></script><script src="/app.js" defer></script>
+</head><body>
+<aside>
+<div class="brand"><img src="/mark.png" alt=""><b>Amoo Desk</b></div>
+<nav>
+<button id="new" class="composeLink"><i data-icon="pencil"></i>新建对话<kbd>⌘ N</kbd></button>
+<button id="taskTab"><i data-icon="list-check"></i>电脑任务<em id="badge" hidden></em></button>
+<button id="scan"><i data-icon="qrcode"></i>手机扫码<span id="clients"></span></button>
+</nav>
+<div class="sect"><b id="listLabel">最近对话</b><button class="icon" id="reload" title="同步会话"><i data-icon="refresh"></i></button></div>
+<label class="search"><i data-icon="search"></i><input type="search" id="search" placeholder="搜索会话" aria-label="搜索手机会话"></label>
+<div id="list"><p>正在连接手机…</p></div>
+<button id="present"><i data-icon="presentation"></i><span>展示模式</span><span class="switch"></span></button>
+<button id="device"><div class="deviceicon"><i data-icon="device-mobile"></i></div><div><b id="deviceName">StepX Neo</b><small id="status">正在连接</small></div><i data-icon="chevron-right"></i></button>
+</aside>
+<main>
+<header>
+<div class="heading"><h2 id="title">新建对话</h2><small id="subtitle">Amoo · 手机端</small></div>
+<button id="machine" class="machine"><i data-icon="device-desktop"></i><span>Mac</span><i data-icon="chevron-down"></i></button>
+<button id="watch" class="border"><i data-icon="antenna-bars-5"></i><span>接收派单</span></button>
+<button id="newJob" class="solid" hidden><i data-icon="plus"></i>新建任务</button>
+</header>
+<div id="banner" hidden></div>
+<section id="chat" class="home">
+<div id="scroll">
+<div id="intro">
+<img class="devicesArt" src="/devices.svg" alt="">
+<h1>想让 Amoo 做点什么？</h1>
+<p id="opening">连接你的手机，继续对话。</p>
+</div>
+<div id="lines" hidden></div>
+</div>
+<div class="bottom">
+<div id="note" role="status"></div>
+<div class="composer"><textarea id="prompt" maxlength="10000" rows="2" placeholder="给 Amoo 发消息…" aria-label="消息"></textarea>
+<div class="row"><label class="selector"><i data-icon="switch-horizontal"></i><select id="target" aria-label="选择接收方"><option value="amoo">手机 Amoo</option></select></label>
+<span class="keyboard">Enter 发送 · Shift + Enter 换行</span><button class="solid" id="send" aria-label="发送" disabled><i data-icon="arrow-up"></i></button></div>
+</div><div id="foot">使用手机端的 Amoo 账号和额度</div>
+<div id="ideas"><button id="example"><i data-icon="notes"></i>写口播脚本</button><button id="guide"><i data-icon="device-mobile-message"></i>从手机派任务</button></div>
+<div id="quick"><span>交给电脑</span><div id="apps"></div></div></div>
+</section>
+<section id="tasks" hidden><div class="taskInner"><div id="explain"></div><div id="jobs"></div></div></section>
+</main>
+<dialog id="modal"><div class="modalTop"><h2 id="modalTitle"></h2><button class="icon" aria-label="关闭" id="close"><i data-icon="x"></i></button></div><div id="modalBody"></div></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

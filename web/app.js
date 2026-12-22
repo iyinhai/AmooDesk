@@ -1,0 +1,356 @@
+'use strict'
+const $=id=>document.getElementById(id), icon=n=>glyphs[n]||'', el=(tag,text,cls='')=>{const node=document.createElement(tag);node.className=cls;if(text!=null)node.textContent=text;return node}
+const token=location.hash.slice(1)||sessionStorage.getItem('desk')
+sessionStorage.setItem('desk',token||'');history.replaceState(null,'','/')
+const state={jobs:[],engines:[],source:'adb',watch:'',devices:0}
+let key='',sessions=[],view='chat',selectedTitle='',listBusy=false,histBusy=false,stamp=0,lastLines='',saving=false,toastTimer,lastState='',qrUntil=0,connected=false,queuedUntil=0,sendCount=0
+const drafts=new Map()
+let demoSince=0,needsWake=false
+const demoChats=new Map()
+const engine=id=>state.engines.find(e=>e.id===id)||{name:id}
+const visibleJobs=()=>state.jobs.filter(j=>!demoSince||j.created>=demoSince&&j.source!=='Amoo')
+
+const templates=[
+ ['video','短视频口播','围绕「手机里的 AI 怎么让电脑干活」写一段 45 秒口播，开头用一句提问，结尾安排一个实操演示。'],
+ ['file-description','课程大纲','设计一节 15 分钟的 AI 实操课，主题是让手机与电脑协作，按分钟列出讲解内容和学员练习。'],
+ ['notes','会议纪要','请把我接下来提供的会议记录整理成一页纪要，按决定、负责人、截止时间来写。'],
+ ['wand','文案润色','请保留下面这段话的事实和语气，删掉重复的表达，让它更适合口播。'],
+]
+function previewMode(){
+ const on=!!demoSince
+ document.body.classList.toggle('presenting',on)
+ $('present').setAttribute('aria-pressed',on)
+ $('listLabel').textContent=on?'常用指令':'最近对话'
+ $('search').parentElement.hidden=on;$('reload').hidden=on
+}
+function showEngines(){
+ $('apps').replaceChildren()
+ $('target').options.length=1
+ for(const e of state.engines){
+  const o=new Option(e.name,e.id);o.disabled=!e.available;$('target').append(o)
+  const chip=btn(e.name,{codex:'brand-openai',workbuddy:'apps',doubao:'message-2',dsh:'terminal-2'}[e.id],()=>newJob(e.id,$('prompt').value),'tool')
+  chip.classList.toggle('primaryApp',!e.handoff);chip.disabled=!e.available;chip.title=e.info;$('apps').append(chip)
+ }
+}
+
+document.querySelectorAll('[data-icon]').forEach(i=>i.innerHTML=icon(i.dataset.icon))
+function toast(msg){
+ if($('modal').open){let n=$('warning');if(!n){n=el('p','','sample');n.id='warning';$('modalBody').append(n)}n.textContent=msg;return}
+ clearTimeout(toastTimer);$('toast').textContent=msg;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,3500)
+}
+function click(id,fn){$(id).onclick=async e=>{try{await fn(e)}catch(e){toast(e.message)}}}
+function btn(text,ic,fn,c='border'){
+ const b=el('button',null,c);b.innerHTML=icon(ic);b.append(document.createTextNode(text))
+ b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){toast(e.message)}finally{b.disabled=false}};return b
+}
+async function api(path,body={}){
+ const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'}
+ const r=await fetch('/api/'+path,{headers,...(path==='state'?{}:{method:'POST',body:JSON.stringify(body)})})
+ const v=await r.json();if(!r.ok)throw new Error(v.error||'连接失败');return v
+}
+async function copy(t){
+ if(window.webkit?.messageHandlers?.copyText)window.webkit.messageHandlers.copyText.postMessage(t)
+ else await navigator.clipboard.writeText(t)
+ toast('已复制')
+}
+function modal(title,markup){
+ $('modalTitle').textContent=title;$('modalBody').innerHTML=markup
+ if(!$('modal').open)$('modal').showModal()
+}
+const dismiss=()=>$('modal').close()
+click('close',dismiss)
+$('modal').onclick=e=>{if(e.target===$('modal')){const rect=e.target.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)dismiss()}}
+function info(ok,text){
+ connected=ok;if(ok)needsWake=false;$('status').classList.toggle('connected',ok);$('status').textContent=text
+ $('opening').textContent=ok?'接着手机上的对话，或把任务交给这台 Mac。':needsWake?'点亮手机后会自动重连。电脑任务仍可使用。':'连接手机后，可在这里使用 Amoo。电脑任务仍可使用。'
+}
+function drawList(){
+ const root=$('list'),find=$('search').value.trim().toLowerCase()
+ root.replaceChildren()
+ if(demoSince){
+  for(const [glyph,label,prompt] of templates){
+   root.append(btn(label,glyph,()=>{selectChat();$('prompt').value=prompt;edit();$('prompt').focus()},'template'))
+  }
+  if(demoChats.size)root.append(el('h3','本次展示'))
+  for(const [id,title] of demoChats)root.append(btn(title,'',()=>selectChat(id,title),''))
+  return
+ }
+ let group='',now=new Date();now.setHours(0,0,0,0)
+ for(const item of sessions){
+  if(find&&!item.title.toLowerCase().includes(find))continue
+  const t=item.updated<1e11?item.updated*1000:item.updated
+  const label=!t?'其他会话':t>=now?'今天':t>=+now-86400000?'昨天':t>=+now-6*86400000?'近七天':'更早'
+  if(group!==label&&!find){root.append(el('h3',label));group=label}
+  const b=el('button',item.title,item.key===key&&view==='chat'?'active':'')
+  b.title=item.title;b.onclick=()=>selectChat(item.key,item.title);root.append(b)
+ }
+ if(!root.childElementCount)root.append(el('p',find?'没有匹配的会话':listBusy?'正在读取会话…':connected?'暂无会话，试着新建一条。':'请解锁手机并检查无线调试，或点击左下角切换连接。'))
+}
+async function loadList(reset=false){
+ if(listBusy&&!reset)return
+ listBusy=true;const src=state.source;const call=++stamp;$('reload').disabled=true
+ try{
+  const items=await api('sessions')
+  if(src!==state.source||call!==stamp)return
+  sessions=(items||[]).sort((a,b)=>b.updated-a.updated)
+  if($('note').dataset.connect==='1'&&!key){$('note').textContent='';$('note').dataset.connect=''}
+  info(true,src==='adb'?'已连接 · ADB':'已连接 · StepLink')
+  if(key&&!demoSince){const active=sessions.find(x=>x.key===key);if(active)selectedTitle=active.title}
+  title()
+ }catch(e){if(call===stamp){needsWake=e.message.includes('点亮手机');info(false,needsWake?'等待手机唤醒':'未连接 · 重试')
+  if(!key&&!saving&&$('target').value==='amoo'){
+   $('note').textContent=needsWake||demoSince?'':e.message;$('note').dataset.connect='1'
+  }}}
+ finally{if(call===stamp){listBusy=false;$('reload').disabled=false;drawList()}}
+}
+function title(){
+ const tasks=view==='tasks'
+ $('chat').classList.toggle('home',!key)
+ $('new').classList.toggle('active',!key&&!tasks)
+ $('machine').querySelector('span').textContent=state.machine||'Mac'
+
+ $('chat').hidden=tasks;$('tasks').hidden=!tasks;$('watch').hidden=tasks;$('newJob').hidden=!tasks
+ $('taskTab').classList.toggle('active',tasks)
+ $('title').textContent=tasks?'电脑任务':key?selectedTitle||'Amoo 对话':'Amoo'
+ $('subtitle').textContent=tasks?'由这台 Mac 执行，手机提交的任务需逐条确认':state.source==='adb'?'StepX Neo':'StepLink'
+ const active=!!state.watch&&!demoSince
+ $('watch').classList.toggle('on',active)
+ $('watch').querySelector('span').textContent=active?'正在接收派单':'接收派单'
+ const p=visibleJobs().filter(x=>x.status==='pending').length
+ window.webkit?.messageHandlers?.pending?.postMessage(p);$('badge').hidden=!p;$('badge').textContent=p
+ const pending=p&&!tasks, warning=demoSince?'':state.watchError
+ $('banner').hidden=!pending&&!warning&&(!active||tasks)
+ $('banner').classList.toggle('warn',!!pending||!!warning)
+ $('banner').textContent=warning|| (pending?p+' 个任务待确认，点击查看 →':'正在接收「'+(sessions.find(x=>x.key===state.watch)?.title||'指定会话')+'」的新指令 · 点击管理')
+ $('banner').onclick=pending?showTasks:watchDialog
+ $('clients').textContent=state.lan?(state.devices?state.devices+' 已配对':'已开启'):''
+ $('deviceName').textContent=state.source==='adb'?'StepX Neo':'StepLink'
+}
+function selectChat(k='',t=''){
+ if(view==='chat')drafts.set(key,$('prompt').value)
+ view='chat';key=k;selectedTitle=t;lastLines='';queuedUntil=0
+ $('note').dataset.connect='';$('note').dataset.wait='';$('prompt').value=drafts.get(k)||'';$('target').value='amoo';edit()
+ $('intro').hidden=!!key;$('lines').hidden=!key;$('lines').replaceChildren()
+ $('note').textContent=k?'正在读取会话…':''
+ title();drawList()
+ if(k)readHistory(true);else if(!demoSince)$('prompt').focus()
+}
+let histSeq=0
+async function readHistory(force=false){
+ if(view!=='chat'||!key||(histBusy&&!force))return
+ const k=key,id=++histSeq;histBusy=true
+ try{
+  const rows=await api('history',{key:k})
+  if(id!==histSeq||k!==key||view!=='chat')return
+  if(!connected)info(true,state.source==='adb'?'已连接 · ADB':'已连接 · StepLink');const lines=rows||[]
+  if(queuedUntil&&(lines.length>sendCount||lines.length>=100&&lastLines!==JSON.stringify(lines))&&lines.at(-1)?.role==='assistant')queuedUntil=0
+  if(queuedUntil&&Date.now()>queuedUntil){queuedUntil=0;$('note').textContent='仍未收到回复，请检查手机。消息不会自动重发。'}
+  else if(!queuedUntil&&($('note').textContent==='正在读取会话…'||$('note').dataset.wait==='yes')){$('note').textContent='';$('note').dataset.wait=''}
+  const sig=JSON.stringify(lines);if(lastLines===sig)return
+  const scroll=$('scroll'),stay=!lastLines||scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<110
+  lastLines=sig
+  const block=document.createDocumentFragment()
+  for(const line of lines){
+   const a=el('article',null,line.role==='user'?'user':'assistant'),head=el('b')
+   if(line.role==='assistant')head.innerHTML='<img src="/mark.png" alt="">Amoo'
+   else head.textContent='我'
+   const tools=el('div',null,'row');tools.append(btn('复制','copy',()=>copy(line.text),'icon'))
+   if(line.role==='assistant')tools.append(btn('交给电脑','device-laptop',()=>newJob('codex',line.text),'icon'))
+   a.append(head,el('div',line.text,'prose'),tools);block.append(a)
+  }
+  if(!lines.length)block.append(el('p','这条会话暂时没有文字消息。'))
+  $('lines').replaceChildren(block)
+  if(stay)scroll.scrollTop=scroll.scrollHeight
+ }catch(e){if(k===key&&id===histSeq){needsWake=e.message.includes('点亮手机');info(false,needsWake?'等待手机唤醒':'连接中断');$('note').textContent=e.message;$('note').dataset.wait='yes'}}
+ finally{if(id===histSeq)histBusy=false}
+}
+function edit(){
+ const t=$('target').value,amoo=t==='amoo'
+ $('prompt').placeholder=amoo?'给 Amoo 发消息…':'交给这台 Mac 的 '+engine(t).name+'…'
+ $('foot').textContent=amoo?'使用手机上的 Amoo 账号与额度':engine(t).info
+ $('send').disabled=saving||!$('prompt').value.trim()
+}
+async function send(){
+ const input=$('prompt'),prompt=input.value.trim(),target=$('target').value,k=key
+ if(!prompt||saving)return
+ saving=true;edit()
+ try{
+  if(target!=='amoo'){await api('jobs',{engine:target,prompt});input.value='';drafts.delete(k);showTasks();await sync();return}
+  $('note').textContent='正在发送到手机…'
+  const count=$('lines').querySelectorAll('article').length
+  const d=await api('send',{key:k,prompt})
+  drafts.delete(k)
+  if(key===k&&view==='chat'){
+   if(input.value.trim()===prompt)input.value=''
+   if(!k){key=d.key;selectedTitle=prompt.slice(0,36);if(demoSince){demoChats.set(key,selectedTitle);drawList()};$('intro').hidden=true;$('lines').hidden=false;lastLines='';title()}
+   sendCount=count;queuedUntil=Date.now()+120000
+   $('note').textContent=d.queued?'消息已排队，等待手机处理…':'已提交，等待 Amoo 回复…';$('note').dataset.wait='yes'
+   readHistory(true)
+  }else toast('已提交给 Amoo')
+  loadList()
+ }catch(e){$('note').textContent=e.message;$('note').dataset.wait=''}
+ finally{saving=false;edit()}
+}
+function watchDialog(){
+ if(demoSince){
+  modal('从手机派任务','<p>在手机的 Amoo 里新建一条对话，先发一句「你好」。随后在 Mac 选中这条对话，开始接收后就可以说：</p><div class="sample">DSH，帮我写三条课程标题<br>Codex，整理一份拍摄清单</div><p>退出展示模式会显示历史对话。对外演示时可以保留展示模式，选择「手机扫码」。</p>')
+  $('modalBody').append(btn('手机扫码','qrcode',pair),btn('退出展示并选择会话','antenna-bars-5',async()=>{
+   if(!demoSince)return
+   await togglePresentation()
+   if(demoSince)return
+   await loadList(true)
+   watchDialog()
+  },'solid'))
+  return
+ }
+ const current=state.watch,step=state.source==='adb'
+ modal('从 Amoo 给 Mac 派任务','<p>选中手机上的一条 Amoo 对话，开始接收后，在那条对话里输入或说出指令。</p><div class="sample">DSH，帮我梳理这份方案<br>Codex，整理一份拍摄清单</div><p>只识别开启后发到这条对话的新用户消息，包括从 Mac 发出的消息。Amoo 也会收到原消息。每项任务都需要你在 Mac 确认。</p><small>Mac 新建的会话可能不显示在手机界面。建议先在手机上创建专用对话，再在这里选择。退出应用后接收自动停止。</small>')
+ const body=$('modalBody')
+ if(!step){body.append(el('p','派单监听需要切换到 ADB 直连。'));return}
+ if(current){
+  body.append(el('div','接收中 · '+(sessions.find(s=>s.key===current)?.title||'已选会话'),'sample'))
+  body.append(btn('停止接收','player-stop',async()=>{await api('watch',{key:''});await sync();dismiss()},'solid'))
+ }
+ if(!sessions.length){body.append(el('p','请先连接手机并同步会话。'));return}
+ const sel=el('select');sel.id='watchSelect';sel.append(new Option('选择手机上的对话…',''))
+ for(const s of sessions)sel.append(new Option(s.title.slice(0,48),s.key))
+ sel.value=key||current||''
+ body.append(sel,btn(current?'切换会话':'开始接收','antenna-bars-5',async()=>{
+  if(!sel.value)throw Error('请先选择一条手机会话')
+  await api('watch',{key:sel.value});await sync();dismiss();toast('已开始接收新指令')
+ },'solid'))
+}
+function devices(){
+ modal('手机连接','<h3>StepX Neo 直连</h3><p>已配对过的手机，请打开开发者选项里的无线调试，连接同一 Wi-Fi 并解锁。也可以通过已授权的 USB 线连接。</p><button id="connect" class="solid">使用 ADB 直连并刷新</button><h3>StepLink 采集端</h3><small>已有采集端时可选。使用同网 HTTP，密钥只留在本次运行内。切换连接会停止接收派单，并撤回手机对话权限。</small><input id="ip" placeholder="手机 IPv4 地址" autocomplete="off"><input id="pairSecret" type="password" autocomplete="off" placeholder="局域网配对密钥"><button id="switch" class="border">连接 StepLink</button>')
+ async function change(host='',token=''){
+  if((state.watch||state.chatDevices)&&!confirm('切换会停止接收派单，已扫码的手机需要重新扫码才能使用 Amoo。继续吗？'))return
+  await api('channel',{host,token});dismiss();await sync();sessions=[];drafts.clear();selectChat();$('search').value='';drawList();await loadList(true)
+ }
+ click('connect',()=>change());click('switch',()=>{if(!$('ip').value.trim())throw Error('请填写手机地址');return change($('ip').value.trim(),$('pairSecret').value)})
+}
+async function pair(choice){
+ const personal=choice==='personal'||(typeof choice!=='string'&&!demoSince)
+ const res=await api('lan',{action:personal?'personal':'tasks'});qrUntil=res.expires
+ modal('手机扫码','<div class="segment"><button id="personal">我的手机</button><button id="tasksOnly">仅派任务</button></div><p id="scope"></p><img id="qr" alt="局域网配对二维码"><small id="remaining"></small><p class="lanNote">同一 Wi-Fi 下用浏览器打开。仅在可信私人网络使用，局域网 HTTP 传输未加密。切换只影响新码，关闭入口会断开所有手机。</p><div class="between" id="pairBtns"></div>')
+ $('scope').textContent=personal?'允许直接使用你的 Amoo 账号对话，也能给电脑派任务。请只让自己的手机扫这个码。':'只能派任务和查看自己的结果，无法使用你的 Amoo 账号。'
+ $(personal?'personal':'tasksOnly').classList.add('picked')
+ click('personal',()=>pair('personal'));click('tasksOnly',()=>pair('tasks'))
+ $('qr').src=res.qr;const b=$('pairBtns')
+ b.append(btn('复制链接','copy',()=>copy(res.url)),btn('换一个码','refresh',()=>pair(personal?'personal':'tasks')),btn('关闭入口','x',async()=>{await api('stop-lan');dismiss();await sync()}))
+ await sync()
+}
+function tick(){
+ if($('remaining')){
+  const t=Math.max(0,Math.ceil((qrUntil-Date.now())/1000))
+  $('remaining').textContent=!state.lan?'入口已关闭':!state.pairing&&state.devices?'已配对 '+state.devices+' 台，含 '+(state.chatDevices||0)+' 台个人手机 · 添加手机请换码':t?t+' 秒后过期':'二维码已过期，请换码'
+  $('qr').hidden=!t||!state.pairing
+ }
+}
+function showTasks(){
+ if(view==='chat')drafts.set(key,$('prompt').value)
+ view='tasks';title();drawList();drawJobs()
+}
+function newJob(chosen='codex',preset=''){
+ modal('新建电脑任务','<p>选择工具，填写你想交给 Mac 的工作。</p><select id="engine"></select><small id="toolInfo"></small><textarea id="desc" rows="5" maxlength="8000" placeholder="例如，写一份会议行动清单模板"></textarea>')
+ for(const en of state.engines){const opt=new Option(en.name+(en.available?'':' · 暂不可用'),en.id);opt.disabled=!en.available;$('engine').append(opt)}
+ $('engine').value=chosen;$('desc').value=preset
+ const update=()=>{$('toolInfo').textContent=state.engines.find(e=>e.id===$('engine').value)?.info||''}
+ $('engine').onchange=update;update()
+ $('modalBody').append(btn('加入待确认','plus',async()=>{await api('jobs',{engine:$('engine').value,prompt:$('desc').value});dismiss();showTasks();await sync()},'solid'))
+ $('desc').focus()
+}
+function drawJobs(){
+ const root=$('jobs')
+ const checked=new Set([...root.querySelectorAll('.job input:checked')].map(b=>b.dataset.job))
+ root.replaceChildren()
+ $('explain').textContent='Codex 和 DSH 在独立任务目录执行。WorkBuddy 和豆包工作由你粘贴后发送。'
+ $('explain').className='tip'
+ if(!visibleJobs().length){
+  const box=el('div',null,'empty')
+  box.append(el('h2','把任务交给这台 Mac'),el('p','从这里开始，或用同一 Wi-Fi 下的手机扫码。'))
+  const choices=el('div',null,'primaryTools')
+  for(const id of ['codex','dsh']){
+   const e=engine(id),card=btn('',id==='codex'?'brand-openai':'terminal-2',()=>newJob(id),'launch')
+   card.disabled=!e.available;card.title=e.info
+   card.append(el('b',e.name),el('small',!e.available?'暂不可用':id==='codex'?'编写脚本、处理文件':'构思选题、撰写初稿'))
+   choices.append(card)
+  }
+  box.append(choices)
+  const links=el('div',null,'row')
+  links.append(btn('Amoo 派单','antenna-bars-5',watchDialog),btn('手机扫码','qrcode',pair))
+  box.append(links);root.append(box);return
+ }
+ const names={pending:'待确认',running:'执行中',failed:'未完成',done:'已完成',canceled:'已取消',handed:'已交接'}
+
+ for(const j of visibleJobs()){
+  const card=el('div',null,'job '+j.status),top=el('div',null,'between'),h=el('h3')
+  h.innerHTML=icon('terminal-2');h.append(engine(j.engine).name)
+  top.append(h,el('span',names[j.status]));card.append(top,el('small',j.source+' · '+new Date(j.created).toLocaleString('zh-CN')),el('div',j.prompt,'prose'))
+  if(j.result)card.append(el('div',j.result,'prose answer'))
+  const actions=el('div',null,'row')
+  async function act(action,write=false){await api('action',{action,id:j.id,write});await sync()}
+  if(j.status==='pending'){
+   const box=el('input');box.type='checkbox';box.dataset.job=j.id;box.checked=checked.has(j.id)
+   if(!engine(j.engine).handoff){const l=el('label');l.append(box,'允许写入本任务目录');actions.append(l)}
+   card.append(el('small',!engine(j.engine).handoff?(j.engine==='dsh'?'使用本机 DeepSeek Harness，默认只读。本次单独创建临时会话。':'默认只读。写入限制不等于读取隔离，请先核对指令。'):'确认后将打开应用并覆盖剪贴板，请在应用内按 ⌘V 核对后发送。'))
+   actions.append(btn('拒绝','x',()=>act('cancel'),'border right'),btn(!engine(j.engine).handoff?'确认运行':'打开并复制','check',()=>act('approve',box.checked),'solid'))
+  }else if(j.status==='running'){
+   actions.append(btn('停止','player-stop',()=>act('cancel')))
+  }else{
+   if(j.status==='done'){
+    actions.append(btn('复制答复','copy',()=>copy(j.result)))
+    const other=j.engine==='codex'?'dsh':'codex'
+    if(engine(other).available)actions.append(btn('交给 '+engine(other).name,'arrow-right',()=>newJob(other,j.result)))
+   }
+   if(j.status==='done'&&j.conversation&&!demoSince&&state.source==='adb'){
+    actions.append(btn('回到 Amoo','message-circle',()=>{
+     if(drafts.get(j.conversation)&&!confirm('原对话有未发送草稿，要换成这次的结果吗？'))return
+     selectChat(j.conversation,sessions.find(s=>s.key===j.conversation)?.title||'原对话')
+     $('prompt').value='这是 Mac 上 '+engine(j.engine).name+' 的执行结果，请帮我核对：\n'+j.result
+     edit();$('prompt').focus();toast('已放入输入框，检查后再发送')
+    }))
+   }
+   if(j.status==='handed')actions.append(btn('复制任务','copy',()=>copy(j.prompt)))
+   if(j.write)actions.append(btn('查看文件','folder-open',()=>act('open')))
+   actions.append(btn('移除记录','trash',()=>{if(confirm('移除任务记录？工作目录中的文件会保留。'))return act('remove')},'icon right'))
+  }
+  card.append(actions);root.append(card)
+ }
+}
+let syncing=false
+async function sync(){
+ if(syncing)return;syncing=true
+ try{
+  const s=await api('state'),sig=JSON.stringify(s.jobs)
+  const init=!state.engines.length
+  Object.assign(state,s);if(init){if(s.presentation){demoSince=Date.now();previewMode();drawList()};showEngines()};title();tick()
+  if(sig!==lastState){lastState=sig;if(view==='tasks')drawJobs()}
+ }catch(e){info(false,'本机服务不可用')}
+ finally{syncing=false}
+}
+click('machine',()=>{
+ modal('我的电脑','<div class="between sample"><b id="thisMac"></b><span>本机 · 局域网</span></div><p>扫描这台 Mac 的二维码，任务就会交给它处理。</p><h3>另一台 Mac</h3><p>在另一台 Mac 上打开 Amoo Desk，手机与它连接同一 Wi-Fi 后扫描那台电脑的二维码。每台 Mac 单独保存自己的任务。</p>')
+ $('thisMac').textContent=state.machine||'Mac'
+ $('modalBody').append(btn('给本机派任务','qrcode',pair,'solid'))
+})
+async function togglePresentation(){
+ if(saving)return toast('请等待发送结束')
+ if(!demoSince&&state.watch&&!confirm('开启展示模式将停止接收当前会话的派单，继续吗？'))return
+ if(demoSince&&!confirm('关闭展示模式后，手机会话与电脑任务将重新显示。确定关闭吗？'))return
+ await api('presentation',{action:demoSince?'off':'on'});state.watch='';state.watchError=''
+ demoSince=demoSince?0:Date.now()
+ $('search').value='';$('prompt').value='';drafts.clear();demoChats.clear();key='';previewMode();selectChat();drawJobs()
+ toast(demoSince?'已隐藏历史对话与之前的任务':'已显示所有会话')
+}
+click('present',togglePresentation)
+click('new',()=>selectChat());click('reload',()=>loadList());click('taskTab',showTasks);click('newJob',()=>newJob());click('scan',pair);click('watch',watchDialog);click('guide',watchDialog);click('device',devices);click('send',send)
+click('example',()=>{$('prompt').value='帮我写一段 60 秒的课程口播脚本，主题是「一部手机，两块屏幕」。用一个具体场景开头，结尾给出一个能马上动手试的操作。';edit();$('prompt').focus()})
+$('prompt').oninput=edit;$('target').onchange=edit
+$('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229&&!e.shiftKey){e.preventDefault();send()}}
+$('search').oninput=drawList
+document.onkeydown=e=>{if(e.metaKey&&e.key==='n'&&!$('modal').open){e.preventDefault();selectChat()}}
+setInterval(()=>{if(!document.hidden&&!connected&&!key&&!listBusy&&!saving&&state.source==='adb')loadList()},12000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!connected&&!listBusy)loadList()})
+setInterval(sync,2300);setInterval(tick,1000)
+setInterval(()=>{if(!document.hidden)readHistory()},3800)
+previewMode();sync().then(()=>{if(state.engines.length)loadList()})

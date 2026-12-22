@@ -1,0 +1,27 @@
+# 编译产物和本地工具
+/dist/
+/amoodesk
+*.test
+*.out
+*.dSYM/
+.DS_Store
+._*
+.idea/
+.vscode/
+*.xcuserstate
+xcuserdata/
+
+# 运行记录、个人配置和凭证
+/Amoo Desk/
+/工作文件/
+tasks.json
+.tasks-*
+.presentation
+.lock
+*.log
+*.key
+*.pem
+*.p12
+.env
+.env.*
+.credentials.yaml

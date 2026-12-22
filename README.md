@@ -1,33 +1,47 @@
-# Amoo Desk · 局域网版
+# Amoo Desk · STEPX Neo 手机的 Mac 桌面助手
 
-在 Mac 上继续手机里的 Amoo 对话，也可以在手机上把任务交给 Mac 上的 DSH 或 Codex。
+Amoo Desk 是为阶跃 STEPX Neo 手机开发的第三方 macOS 桌面助手。你可以在 Mac 上继续手机里的 Amoo 对话，也可以直接在手机自带的 Amoo 里给 Mac 上的 DSH 或 Codex 派任务。
+
+**只需在 Mac 安装 Amoo Desk，手机无需另装 App。** 1.0 支持 USB 直连和同一局域网内使用。Amoo 直连已在 STEPX Neo（`PZ261A`）上实测，当前版本仅识别这一型号。
 
 **照相机先生-王崟海** · 混沌上海 · [13071879111@qq.com](mailto:13071879111@qq.com) · [@iyinhai](https://github.com/iyinhai)
 
-[下载 macOS 版](https://github.com/iyinhai/AmooDesk/releases/download/v1.0.0/Amoo-Desk-1.0.0-macOS.zip) · [版本说明与校验文件](https://github.com/iyinhai/AmooDesk/releases/tag/v1.0.0) · [手机端预览](展示/手机演示图.png)
+[下载 macOS 版](https://github.com/iyinhai/AmooDesk/releases/download/v1.0.0/Amoo-Desk-1.0.0-macOS.zip) · [STEPX Neo 手机连接指南](docs/STEPX-Neo.md) · [版本说明与校验文件](https://github.com/iyinhai/AmooDesk/releases/tag/v1.0.0) · [手机端预览](展示/手机演示图.png)
 
 ![桌面与手机](展示/预览.png)
 
-## 快速开始
+## 第一次使用
 
-1. 下载并解压安装包，将 **Amoo Desk.app** 拖到「应用程序」。支持 macOS 13 及以上版本，兼容 Apple 芯片和 Intel。当前版本为本地临时签名，未经 Apple 公证，macOS 可能提示无法验证开发者。
-2. 在 Mac 安装并登录你准备使用的 Codex CLI 或 DSH。手机与 Mac 接入同一个可信的私人网络。
-3. **只想让电脑执行任务**，在 Mac 点「手机扫码」→「仅派任务」。用手机浏览器扫码打开，选择工具并发送。回到 Mac 核对指令并确认运行，结果会返回手机网页。此流程无需额外安装手机 App，也无需连接 Amoo。
-4. **想直接使用 Amoo**，还需一部已登录 Amoo 的 StepX Neo，以及 Mac 上的 [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools)。先完成无线调试配对或 USB 调试授权，确认 `adb devices -l` 能识别手机。保持手机解锁并打开 Amoo。
+[下载并解压 macOS 安装包](https://github.com/iyinhai/AmooDesk/releases/download/v1.0.0/Amoo-Desk-1.0.0-macOS.zip)，将 **Amoo Desk.app** 拖到「应用程序」。支持 macOS 13 及以上版本，兼容 Apple 芯片和 Intel。应用使用本地临时签名，未经 Apple 公证，macOS 可能提示无法验证开发者。
 
-> 这是独立开发的局域网工具。扫码网页使用未加密的 HTTP，请仅在可信私人网络使用。不要把个人二维码发给其他人，也不要把端口转发到公网。
+| 你想做什么 | 从哪里开始 | 需要手机调试授权吗 |
+| --- | --- | --- |
+| 在 Mac 上继续 STEPX Neo 的 Amoo 对话 | [连接 STEPX Neo](docs/STEPX-Neo.md)，关闭「展示模式」，在「最近对话」里选择会话 | 需要 |
+| 在手机原生 Amoo 里让 Mac 干活 | [连接 STEPX Neo](docs/STEPX-Neo.md)，在 Mac 点「接收派单」 | 需要 |
+| 用手机网页和 Amoo 聊天，再转给电脑 | 先连接 STEPX Neo，再点「手机扫码」→「我的手机」 | 需要 |
+| 只用浏览器给 Mac 派任务 | 手机和 Mac 连同一可信 Wi-Fi，点「手机扫码」→「仅派任务」 | 无需授权 |
 
-## 直接在手机 Amoo 里说
+连接后，如果只用 Amoo 聊天，无需另装电脑端模型工具。要运行电脑任务，请在 Mac 安装并登录需要使用的 Codex CLI 或 DSH。**所有电脑任务均需在 Mac 确认后才会运行。**
 
-1. 手机和 Mac 接入同一可信 Wi-Fi。保持 StepX Neo 解锁、Amoo 可用，在 Mac 打开 Amoo Desk，左下角应显示「已连接 · ADB」。
-2. 在手机原来的 Amoo 里新建一条专用对话，发一句「你好」。建议先在手机建，因为有些系统版本不在手机列表里显示从 Mac 新建的对话。
-3. 在 Mac 点右上角「接收派单」。如正处于展示模式，点「退出展示并选择会话」，确认后选中上一步的对话，点「开始接收」。若列表未更新，先关掉对话框，点「最近对话」旁的刷新。
-4. 继续在手机这条对话里发消息，或用语音输入。可以说「DSH，给我写一段 60 秒的课程开场白」或「Codex，写一个按日期整理视频文件的脚本，先不要执行」。说「电脑执行，列一份拍摄清单」默认交给 Codex。
-5. 在 Mac 的「电脑任务」核对内容，点「确认运行」。完成后点「回到 Amoo」，核对草稿并发送，就能把结果带回原对话。
+> 「手机扫码」用于打开手机网页。首次使用原生 Amoo 派单，请先按[连接指南](docs/STEPX-Neo.md)完成 USB 调试授权或无线调试配对。个人二维码允许使用你的 Amoo 账号，请勿公开。扫码网页使用未加密的 HTTP，请仅在可信私人网络使用。
 
-只有开启接收后这条对话里的新用户消息才会触发派单。从 Mac 发到同一条对话里的消息也算。原消息会送到 Amoo，它也可能单独回复。切换连接、开启展示模式或退出应用会停止接收。每次重新打开应用都需要重新选择要接收的会话。
+## 在 STEPX Neo 自带的 Amoo 里派任务
 
-## 扫码后直接用 Amoo
+1. **连接手机。** 解锁 STEPX Neo，打开 Amoo。确认 Mac 窗口左下角显示「已连接 · ADB」。
+2. **选一条对话。** 在手机的 Amoo 里新建一条专用对话，先发一句「你好」。建议从手机新建，部分系统版本不会在手机列表里显示 Mac 创建的对话。
+3. **开始接收。** 在 Mac 的对话页点右上角「接收派单」，选中刚才的对话，点「开始接收」。如处于展示模式，先点「退出展示并选择会话」。
+4. **发出指令。** 在手机同一条 Amoo 对话里输入下面任意一句。也可以用语音输入，发出前核对工具名。
+5. **确认运行。** 在 Mac 的「电脑任务」核对指令，点「确认运行」。完成后点「回到 Amoo」，核对草稿并发送，就能把结果带回原对话。
+
+> DSH，给我写一段 60 秒的手机摄影课开场白。
+
+> Codex，写一个按日期整理视频文件的脚本，先不要执行。
+
+> 电脑执行，列一份户外拍摄清单。
+
+「电脑执行」默认交给 Codex。只有开启接收后这条对话里的新用户消息才会触发派单。从 Mac 发到同一条对话里的消息也算。原消息会送到 Amoo，它也可能单独回复。切换连接、开启展示模式或退出应用会停止接收。每次重新打开应用都需要重新选择要接收的会话。
+
+## 在手机浏览器里用 Amoo 或派任务
 
 ![手机对话与派单](展示/手机预览.png)
 
@@ -53,9 +67,9 @@ DSH 和 Codex 默认只读。需要生成文件时，在确认前勾选「允许
 
 ## 连接与另一台 Mac
 
-- 此版本的 ADB 直连已在 StepX Neo（PZ261A）上测试。手机熄屏可能使 Amoo 暂停响应。点亮解锁并打开 Amoo，应用会重试。无线调试断开后，请在手机确认电脑已配对并联网。也可使用已授权的数据线，只保留一种连接方式。
+- STEPX Neo 熄屏可能使 Amoo 暂停响应。点亮解锁并打开 Amoo，应用会重试。无线调试断开后，请在手机确认电脑已配对并联网。也可使用已授权的数据线，只保留一种连接方式。
 - 切换到已配置的 StepLink 采集端可使用同网段 IPv4、8687 端口和配对密钥。此通道做了模拟测试。原生 Amoo 会话派单仅支持 ADB 直连。
-- 在第二台 Mac 上安装同一个 macOS 版本即可。扫描哪台 Mac 的配对码，任务就交给哪台电脑。
+- 在第二台 Mac 上安装同一版 Amoo Desk。扫描哪台 Mac 的配对码，任务就交给哪台电脑。
 - 在另一台 Mac 上分别安装和登录所需的 Codex、DSH。手机网页只给该 Mac 派任务时，无需配置 ADB。要使用 Amoo，还需要 Android Platform Tools 和这台 Mac 的手机调试授权。只在要接收派单的电脑上启用接收，避免同一条指令在两台电脑上各创建一份任务。
 - 1.0 只做同一局域网。每台 Mac 独立运行和保存任务。外网远程控制尚未实现。
 

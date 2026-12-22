@@ -4,6 +4,7 @@ const token=location.hash.slice(1)||sessionStorage.getItem('desk')
 sessionStorage.setItem('desk',token||'');history.replaceState(null,'','/')
 const state={jobs:[],engines:[],source:'adb',watch:'',devices:0}
 let key='',sessions=[],view='chat',selectedTitle='',listBusy=false,histBusy=false,stamp=0,lastLines='',saving=false,toastTimer,lastState='',qrUntil=0,connected=false,queuedUntil=0,sendCount=0
+const inboxState={ready:false,files:[],baseline:null,kind:'all',serial:0,busy:false,preview:0,unread:0,receiving:new Set(),received:new Set()}
 const drafts=new Map()
 let demoSince=0,needsWake=false
 const demoChats=new Map()
@@ -22,6 +23,7 @@ function previewMode(){
  $('present').setAttribute('aria-pressed',on)
  $('listLabel').textContent=on?'常用指令':'最近对话'
  $('search').parentElement.hidden=on;$('reload').hidden=on
+ resetInboxPrivacy()
 }
 function showEngines(){
  $('apps').replaceChildren()
@@ -125,6 +127,7 @@ function title(){
  $('banner').onclick=pending?showTasks:watchDialog
  $('clients').textContent=state.lan?(state.devices?state.devices+' 已配对':'已开启'):''
  $('deviceName').textContent=state.source==='adb'?'StepX Neo':'StepLink'
+ inboxHeading()
 }
 function selectChat(k='',t=''){
  if(view==='chat')drafts.set(key,$('prompt').value)
@@ -156,9 +159,13 @@ async function readHistory(force=false){
    else head.textContent='我'
    const tools=el('div',null,'row');tools.append(btn('复制','copy',()=>copy(line.text),'icon'))
    if(line.role==='assistant')tools.append(btn('交给电脑','device-laptop',()=>newJob('codex',line.text),'icon'))
-   a.append(head,el('div',line.text,'prose'),tools);block.append(a)
+   a.append(head)
+   if(line.text?.trim())a.append(el('div',line.text,'prose'))
+   addAttachments(a,k,line.files)
+   if(line.text?.trim())a.append(tools)
+   block.append(a)
   }
-  if(!lines.length)block.append(el('p','这条会话暂时没有文字消息。'))
+  if(!lines.length)block.append(el('p','这条会话暂时没有消息。'))
   $('lines').replaceChildren(block)
   if(stay)scroll.scrollTop=scroll.scrollHeight
  }catch(e){if(k===key&&id===histSeq){needsWake=e.message.includes('点亮手机');info(false,needsWake?'等待手机唤醒':'连接中断');$('note').textContent=e.message;$('note').dataset.wait='yes'}}
@@ -232,7 +239,7 @@ async function pair(choice){
  const personal=choice==='personal'||(typeof choice!=='string'&&!demoSince)
  const res=await api('lan',{action:personal?'personal':'tasks'});qrUntil=res.expires
  modal('手机扫码','<div class="segment"><button id="personal">我的手机</button><button id="tasksOnly">仅派任务</button></div><p id="scope"></p><img id="qr" alt="局域网配对二维码"><small id="remaining"></small><p class="lanNote">同一 Wi-Fi 下用浏览器打开。仅在可信私人网络使用，局域网 HTTP 传输未加密。切换只影响新码，关闭入口会断开所有手机。</p><div class="between" id="pairBtns"></div>')
- $('scope').textContent=personal?'允许直接使用你的 Amoo 账号对话，也能给电脑派任务。请只让自己的手机扫这个码。':'只能派任务和查看自己的结果，无法使用你的 Amoo 账号。'
+ $('scope').textContent=personal?'允许使用你的 Amoo 账号对话、派任务和传文件。请只让自己的手机扫码。':'可以派任务、查看自己的结果及向 Mac 传文件，无法使用你的 Amoo 账号。'
  $(personal?'personal':'tasksOnly').classList.add('picked')
  click('personal',()=>pair('personal'));click('tasksOnly',()=>pair('tasks'))
  $('qr').src=res.qr;const b=$('pairBtns')
@@ -324,6 +331,7 @@ async function sync(){
   const s=await api('state'),sig=JSON.stringify(s.jobs)
   const init=!state.engines.length
   Object.assign(state,s);if(init){if(s.presentation){demoSince=Date.now();previewMode();drawList()};showEngines()};title();tick()
+  if(!inboxState.ready){inboxState.ready=true;$('inboxTab').disabled=false;loadInbox()}
   if(sig!==lastState){lastState=sig;if(view==='tasks')drawJobs()}
  }catch(e){info(false,'本机服务不可用')}
  finally{syncing=false}
@@ -336,11 +344,11 @@ click('machine',()=>{
 async function togglePresentation(){
  if(saving)return toast('请等待发送结束')
  if(!demoSince&&state.watch&&!confirm('开启展示模式将停止接收当前会话的派单，继续吗？'))return
- if(demoSince&&!confirm('关闭展示模式后，手机会话与电脑任务将重新显示。确定关闭吗？'))return
+ if(demoSince&&!confirm('关闭展示模式后，手机会话、电脑任务和之前收到的文件将重新显示。确定关闭吗？'))return
  await api('presentation',{action:demoSince?'off':'on'});state.watch='';state.watchError=''
  demoSince=demoSince?0:Date.now()
  $('search').value='';$('prompt').value='';drafts.clear();demoChats.clear();key='';previewMode();selectChat();drawJobs()
- toast(demoSince?'已隐藏历史对话与之前的任务':'已显示所有会话')
+ toast(demoSince?'已隐藏历史对话、任务和文件':'已显示所有会话')
 }
 click('present',togglePresentation)
 click('new',()=>selectChat());click('reload',()=>loadList());click('taskTab',showTasks);click('newJob',()=>newJob());click('scan',pair);click('watch',watchDialog);click('guide',watchDialog);click('device',devices);click('send',send)
@@ -354,3 +362,213 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!connecte
 setInterval(sync,2300);setInterval(tick,1000)
 setInterval(()=>{if(!document.hidden)readHistory()},3800)
 previewMode();sync().then(()=>{if(state.engines.length)loadList()})
+
+// Local file inbox. Metadata can refresh independently of the active chat.
+// Preview and attachment retrieval are always separate, explicit actions.
+function inboxHeading(){
+ const open=view==='inbox'
+ $('inbox').hidden=!open
+ $('inboxTab').classList.toggle('active',open)
+ $('inboxRefresh').hidden=!open
+ if(!open)return
+ $('chat').hidden=true
+ $('watch').hidden=true
+ $('new').classList.remove('active')
+ $('title').textContent='收到的文件'
+ $('subtitle').textContent='仅保存在这台 Mac'
+}
+function updateFileBadge(count){
+ inboxState.unread=count
+ $('inboxBadge').hidden=!count
+ $('inboxBadge').textContent=count||''
+}
+function resetInboxPrivacy(){
+ const s=inboxState
+ s.serial++
+ s.files=[]
+ s.baseline=null
+ s.busy=false
+ s.kind='all'
+ s.received.clear()
+ updateFileBadge(0)
+ $('inboxList').replaceChildren()
+ $('inboxCount').textContent=''
+ $('inboxStatus').textContent=''
+ $('inboxPrivacy').hidden=!demoSince
+ $('inboxRefresh').disabled=false
+ closeFilePreview()
+ if(s.ready)loadInbox()
+}
+function showInbox(){
+ if(view==='chat')drafts.set(key,$('prompt').value)
+ view='inbox'
+ updateFileBadge(0)
+ title()
+ drawList()
+ drawInbox()
+ loadInbox()
+}
+function readableSize(n){
+ if(!Number.isFinite(n)||n<=0)return ''
+ if(n<1024)return n+' B'
+ return n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB'
+}
+function fileInfo(file,metadata){
+ const row=el('div',null,'fileItem')
+ const kind=el('i',null,'fileKind'+(file.image?' imageKind':''))
+ kind.innerHTML=icon(file.image?'photo':'file-description')
+ const info=el('div',null,'fileInfo')
+ const name=el('b',file.name||'未命名文件')
+ name.title=name.textContent
+ info.append(name,el('small',[readableSize(file.size),metadata].filter(Boolean).join(' · ')))
+ row.append(kind,info)
+ return row
+}
+function addAttachments(article,session,files){
+ if(!Array.isArray(files))return
+ for(const file of files){
+  if(!file||typeof file!=='object')continue
+  const ready=file.available&&file.id
+  const desc=ready?(file.image?'手机图片':'手机文件'):'暂不可接收，请在手机网页用「传文件」发送'
+  const row=fileInfo(file,desc)
+  row.classList.add('chatFile')
+  if(ready){
+   const receive=el('button',null,'border receiveFile')
+   receive.dataset.file=file.id
+   receive.onclick=()=>receiveAttachment(session,file.id)
+   drawReceiveButton(receive)
+   row.append(receive)
+  }
+  article.append(row)
+ }
+}
+function drawReceiveButton(button){
+ const id=button.dataset.file,s=inboxState
+ const busy=s.receiving.has(id),done=s.received.has(id)
+ button.disabled=busy||done
+ button.innerHTML=icon(done?'check':busy?'loader-2':'download')
+ button.append(done?'已接收':busy?'正在接收…':'接收到 Mac')
+}
+async function receiveAttachment(session,id){
+ const s=inboxState
+ if(key!==session||view!=='chat'||s.receiving.has(id)||s.received.has(id))return
+ const presentation=demoSince
+ s.receiving.add(id)
+ document.querySelectorAll('.receiveFile').forEach(drawReceiveButton)
+ try{
+  const received=await api('receive',{key:session,id})
+  if(!received?.name||!received?.folder)throw Error('未收到文件保存确认，请核对收件箱。')
+  if(presentation!==demoSince)return
+  s.received.add(id)
+  toast('附件已保存到「收到的文件」')
+  loadInbox()
+ }catch(e){if(presentation===demoSince)toast(e.message)}
+ finally{
+  s.receiving.delete(id)
+  document.querySelectorAll('.receiveFile').forEach(drawReceiveButton)
+ }
+}
+function drawInbox(){
+ if(view!=='inbox')return
+ const s=inboxState,root=$('inboxList')
+ const files=s.files.filter(f=>s.kind==='all'||(s.kind==='image')===!!f.image)
+ $('inboxPrivacy').hidden=!demoSince
+ $('inboxCount').textContent=files.length||''
+ for(const b of $('inboxFilters').children){
+  const picked=b.dataset.kind===s.kind
+  b.setAttribute('aria-pressed',String(picked))
+  b.classList.toggle('picked',picked)
+ }
+ root.replaceChildren()
+ if(!files.length){
+  const empty=el('div',null,'inboxEmpty')
+  const logo=el('i')
+  logo.innerHTML=icon('inbox')
+  empty.append(logo,el('h2',s.files.length?'没有这一类文件':demoSince?'本次展示还没有收到文件':'还没有收到文件'))
+  empty.append(el('p',s.files.length?'选择「全部」查看其他文件。':'从手机接收的文件会出现在这里。'))
+  root.append(empty)
+  return
+ }
+ const list=el('div',null,'fileRows')
+ for(const f of files){
+  const t=new Date(f.created)
+  const date=Number.isNaN(t.getTime())?'':t.toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
+  const row=fileInfo(f,date)
+  if(f.image)row.append(btn('预览','preview',()=>previewFile(f),'fileAction previewFile'))
+  row.append(btn('在访达中显示','folder-open',()=>api('reveal-file',{id:f.id}),'fileAction revealFile'))
+  list.append(row)
+ }
+ root.append(list)
+ root.append(el('small','仅列出最近 50 个文件。文件不会自动发送给模型。','inboxFoot'))
+}
+async function loadInbox(manual=false){
+ const s=inboxState
+ if(!s.ready||s.busy)return
+ const serial=++s.serial
+ s.busy=true
+ $('inboxRefresh').disabled=true
+ try{
+  const response=await fetch('/api/inbox',{headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error'})
+  const data=await response.json()
+  if(serial!==s.serial)return
+  if(!response.ok||!Array.isArray(data.files))throw Error(data.error||'未能读取收件箱')
+  const next=data.files.filter(f=>f?.id&&(!demoSince||f.created>=demoSince)).sort((a,b)=>b.created-a.created).slice(0,50)
+  const count=s.baseline?next.filter(f=>!s.baseline.has(f.id)).length:0
+  const changed=!s.baseline||JSON.stringify(next)!==JSON.stringify(s.files)
+  s.baseline=new Set(next.map(f=>f.id))
+  s.files=next
+  $('inboxStatus').textContent=''
+  if(count&&view!=='inbox'){
+   updateFileBadge(s.unread+count)
+   if(!$('modal').open&&!$('filePreview').open)toast('收到 '+count+' 个文件，请在左侧「收到的文件」中查看')
+  }
+  if(changed||manual)drawInbox()
+  if(manual)toast('文件列表已刷新')
+ }catch(e){
+  if(serial===s.serial)$('inboxStatus').textContent='读取文件列表失败，请稍后刷新。'
+ }finally{
+  if(serial===s.serial){s.busy=false;$('inboxRefresh').disabled=false}
+ }
+}
+function closeFilePreview(){
+ inboxState.preview++
+ $('filePreview').close()
+ $('previewImage').removeAttribute('src')
+ $('previewImage').hidden=true
+ $('previewName').textContent='图片预览'
+ $('previewHint').textContent=''
+}
+async function previewFile(file){
+ const serial=++inboxState.preview
+ const image=$('previewImage')
+ $('previewName').textContent=file.name
+ $('previewHint').textContent='正在读取图片…'
+ image.hidden=true
+ $('filePreview').showModal()
+ try{
+  const r=await fetch('/api/preview-file?id='+encodeURIComponent(file.id),{headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error'})
+  if(!r.ok)throw Error('暂时无法读取图片，请刷新文件列表。')
+  const data=await r.blob()
+  if(!/^image\/(jpeg|png|webp|gif)$/i.test(data.type))throw Error('无法预览此格式。')
+  const url=await new Promise((resolve,reject)=>{
+   const reader=new FileReader()
+   reader.onload=()=>resolve(reader.result)
+   reader.onerror=()=>reject(Error('读取图片失败'))
+   reader.readAsDataURL(data)
+  })
+  if(serial!==inboxState.preview||!$('filePreview').open)return
+  image.src=url
+  await image.decode()
+  if(serial!==inboxState.preview||!$('filePreview').open)return
+  $('previewHint').textContent=''
+  image.hidden=false
+ }catch(e){if(serial===inboxState.preview)$('previewHint').textContent='无法预览这张图片，请在访达中查看。'}
+}
+click('inboxTab',showInbox)
+click('inboxRefresh',()=>loadInbox(true))
+click('inboxScan',pair)
+click('closePreview',closeFilePreview)
+$('filePreview').oncancel=e=>{e.preventDefault();closeFilePreview()}
+$('filePreview').onclick=e=>{if(e.target===$('filePreview'))closeFilePreview()}
+for(const b of $('inboxFilters').children)b.onclick=()=>{inboxState.kind=b.dataset.kind;drawInbox()}
+setInterval(()=>{if(!document.hidden&&(view==='inbox'||state.lan))loadInbox()},5000)

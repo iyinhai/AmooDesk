@@ -9,6 +9,7 @@
 <nav>
 <button id="new" class="composeLink"><i data-icon="pencil"></i>新建对话<kbd>⌘ N</kbd></button>
 <button id="taskTab"><i data-icon="list-check"></i>电脑任务<em id="badge" hidden></em></button>
+<button id="inboxTab" disabled><i data-icon="inbox"></i>收到的文件<em id="inboxBadge" hidden></em></button>
 <button id="scan"><i data-icon="qrcode"></i>手机扫码<span id="clients"></span></button>
 </nav>
 <div class="sect"><b id="listLabel">最近对话</b><button class="icon" id="reload" title="同步会话"><i data-icon="refresh"></i></button></div>
@@ -22,6 +23,7 @@
 <div class="heading"><h2 id="title">新建对话</h2><small id="subtitle">Amoo · 手机端</small></div>
 <button id="machine" class="machine"><i data-icon="device-desktop"></i><span>Mac</span><i data-icon="chevron-down"></i></button>
 <button id="watch" class="border"><i data-icon="antenna-bars-5"></i><span>接收派单</span></button>
+<button id="inboxRefresh" class="border" hidden><i data-icon="refresh"></i>刷新文件</button>
 <button id="newJob" class="solid" hidden><i data-icon="plus"></i>新建任务</button>
 </header>
 <div id="banner" hidden></div>
@@ -44,7 +46,31 @@
 <div id="quick"><span>交给电脑</span><div id="apps"></div></div></div>
 </section>
 <section id="tasks" hidden><div class="taskInner"><div id="explain"></div><div id="jobs"></div></div></section>
+<section id="inbox" hidden>
+ <div class="inboxInner">
+  <div class="inboxIntro">
+   <i data-icon="device-mobile"></i>
+   <div><h3>从手机传到这台 Mac</h3><p>扫码后点「传文件」，或在 Amoo 对话里点「接收到 Mac」。每次最多 5 个文件，单个不超过 25 MB。</p></div>
+   <button id="inboxScan" class="border"><i data-icon="qrcode"></i>手机扫码</button>
+  </div>
+  <div id="inboxPrivacy" hidden><i data-icon="presentation"></i><span>展示模式已隐藏之前的文件。退出展示模式即可查看。</span></div>
+  <div class="inboxTools">
+   <h3>最近接收<span id="inboxCount"></span></h3>
+   <div class="segment" id="inboxFilters" role="group" aria-label="文件类型">
+    <button data-kind="all" aria-pressed="true" class="picked">全部</button>
+    <button data-kind="image" aria-pressed="false">图片</button>
+    <button data-kind="other" aria-pressed="false">其他文件</button>
+   </div>
+  </div>
+  <p id="inboxStatus" role="status"></p>
+  <div id="inboxList"></div>
+ </div>
+</section>
 </main>
+<dialog id="filePreview" aria-labelledby="previewName">
+ <div class="modalTop"><h2 id="previewName">图片预览</h2><button class="icon" id="closePreview" aria-label="关闭图片预览"><i data-icon="x"></i></button></div>
+ <div id="previewStage"><span id="previewHint" role="status"></span><img id="previewImage" alt="" hidden></div>
+</dialog>
 <dialog id="modal"><div class="modalTop"><h2 id="modalTitle"></h2><button class="icon" aria-label="关闭" id="close"><i data-icon="x"></i></button></div><div id="modalBody"></div></dialog>
 <div id="toast" role="status" hidden></div>
 </body></html>

@@ -6,13 +6,13 @@ Amoo Desk 是为阶跃 STEPX Neo 手机开发的第三方 macOS 桌面助手。�
 
 **照相机先生-王崟海** · 混沌上海 · [13071879111@qq.com](mailto:13071879111@qq.com) · [@iyinhai](https://github.com/iyinhai)
 
-[下载 macOS 版](https://github.com/iyinhai/AmooDesk/releases/download/v1.0.0/Amoo-Desk-1.0.0-macOS.zip) · [STEPX Neo 手机连接指南](docs/STEPX-Neo.md) · [版本说明与校验文件](https://github.com/iyinhai/AmooDesk/releases/tag/v1.0.0) · [手机端预览](展示/手机演示图.png)
+[下载 macOS 版](https://github.com/iyinhai/AmooDesk/releases/download/v1.0.1/Amoo-Desk-1.0.1-macOS.zip) · [STEPX Neo 手机连接指南](docs/STEPX-Neo.md) · [版本说明与校验文件](https://github.com/iyinhai/AmooDesk/releases/tag/v1.0.1) · [手机端预览](展示/手机演示图.png)
 
 ![桌面与手机](展示/预览.png)
 
 ## 第一次使用
 
-[下载并解压 macOS 安装包](https://github.com/iyinhai/AmooDesk/releases/download/v1.0.0/Amoo-Desk-1.0.0-macOS.zip)，将 **Amoo Desk.app** 拖到「应用程序」。支持 macOS 13 及以上版本，兼容 Apple 芯片和 Intel。应用使用本地临时签名，未经 Apple 公证，macOS 可能提示无法验证开发者。
+[下载并解压 macOS 安装包](https://github.com/iyinhai/AmooDesk/releases/download/v1.0.1/Amoo-Desk-1.0.1-macOS.zip)，将 **Amoo Desk.app** 拖到「应用程序」。支持 macOS 13 及以上版本，兼容 Apple 芯片和 Intel。应用使用本地临时签名，未经 Apple 公证，macOS 可能提示无法验证开发者。
 
 | 你想做什么 | 从哪里开始 | 需要手机调试授权吗 |
 | --- | --- | --- |
@@ -48,8 +48,17 @@ Amoo Desk 是为阶跃 STEPX Neo 手机开发的第三方 macOS 桌面助手。�
 - 在 Mac 点「手机扫码」→「我的手机」，用自己的手机扫码，在浏览器中打开。个人码允许使用你的 Amoo 账号和额度。手机进入「Amoo 对话」后可以发消息、追问、复制回答或新建对话，不需要回 Mac 确认每条聊天。
 - 网页只显示这次配对新建的对话。点「新对话」会切换到空白会话，之前的记录仍由 Amoo 保存。关闭标签页、换浏览器或退出 Mac 应用后，可能需要重新配对。
 - 点回答下方的「转给 DSH」或「转给 Codex」会生成可编辑的任务草稿。也可以直接点「交给电脑」，写好要求再点「发送任务」。Mac 确认运行后，结果会回到该手机网页的「我的任务」。点「带回 Amoo 继续聊」可把结果填入对话，核对后再发送。
-- 展示给别人时选「仅派任务」。扫码者只能提交任务和查看自己这次配对的结果。开启 Mac 左下角「展示模式」会隐藏既有对话和之前的任务，扫码默认也会切换到「仅派任务」。它不会撤回之前的个人码授权。需要清场时，先点「手机扫码」→「关闭入口」，再生成新码。
+- 展示给别人时选「仅派任务」。扫码者可以派任务、传文件并查看自己这次配对的任务结果，无法浏览收件箱。开启 Mac 左下角「展示模式」会隐藏既有对话和之前的任务，扫码默认也会切换到「仅派任务」。它不会撤回之前的个人码授权。需要清场时，先点「手机扫码」→「关闭入口」，再生成新码。
 - 配对码三分钟内有效，使用一次即失效。关闭弹窗不会关闭连接。「换一个码」仅替换未用的码。「关闭入口」或退出应用才会断开全部扫码手机。局域网网页使用未加密的 HTTP，请勿在公共网络使用或转发个人码。
+
+## 把图片和文件传到 Mac
+
+1.0.1 新增「收到的文件」，有两个入口。
+
+- **扫码网页**　手机和电脑连同一可信 Wi-Fi，在 Mac 点「手机扫码」。打开手机网页，在上方点「传文件」，选择照片或普通文件，检查后点「发送到 Mac」。单次最多 5 个，每个不超过 25 MB。
+- **原生 Amoo 对话**　在 Mac 上打开对应会话，点附件旁的「接收到 Mac」。需要 ADB 直连，并且 Amoo 提供了可访问的手机公共文件路径。只有名称、私有目录、云端链接或文件已失效时，可用扫码网页重新选择原件。
+
+在 Mac 左侧点「收到的文件」可查看最近 50 项，在访达定位原件，或预览常见图片。展示模式会隐藏此前收到的文件。文件保存在 `~/Amoo Desk/收到的文件/` 内，单独存放同名文件。收件箱上限为 500 项、总计 1 GiB。文件不会自动发给模型或写入任务目录。请先确认来源再打开文件。
 
 ## 从 Mac 开始
 
@@ -71,7 +80,7 @@ DSH 和 Codex 默认只读。需要生成文件时，在确认前勾选「允许
 - 切换到已配置的 StepLink 采集端可使用同网段 IPv4、8687 端口和配对密钥。此通道做了模拟测试。原生 Amoo 会话派单仅支持 ADB 直连。
 - 在第二台 Mac 上安装同一版 Amoo Desk。扫描哪台 Mac 的配对码，任务就交给哪台电脑。
 - 在另一台 Mac 上分别安装和登录所需的 Codex、DSH。手机网页只给该 Mac 派任务时，无需配置 ADB。要使用 Amoo，还需要 Android Platform Tools 和这台 Mac 的手机调试授权。只在要接收派单的电脑上启用接收，避免同一条指令在两台电脑上各创建一份任务。
-- 1.0 只做同一局域网。每台 Mac 独立运行和保存任务。外网远程控制尚未实现。
+- 1.0 系列以 USB 和局域网为主。每台 Mac 独立运行和保存任务。跨网络派单请查看独立的 [Amoo Desk 2](https://github.com/iyinhai/AmooDesk2)。
 
 ## 构建与验证
 

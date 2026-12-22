@@ -210,12 +210,13 @@ func (d *Desk) handler(addr, admin string, lan *LAN) http.Handler {
 			_, _ = w.Write(b)
 			return
 		}
-		if (path == "/api/state" && r.Method != "GET") || (path != "/api/state" && r.Method != "POST") {
+		get := path == "/api/state" || path == "/api/inbox" || path == "/api/preview-file"
+		if (get && r.Method != "GET") || (!get && r.Method != "POST") {
 			problem(w, 405, "请求方式错误")
 			return
 		}
 		var req request
-		if r.Method == "POST" {
+		if r.Method == "POST" && path != "/api/upload" {
 			if !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
 				problem(w, 415, "请使用 JSON 请求")
 				return
@@ -262,6 +263,10 @@ func (d *Desk) handler(addr, admin string, lan *LAN) http.Handler {
 				return
 			}
 			owner = token
+			if path == "/api/upload" {
+				d.lanUpload(w, r, lan, token)
+				return
+			}
 			if chatAllowed && (path == "/api/mobile-chat" || path == "/api/mobile-history" || path == "/api/mobile-new") {
 				res, e := d.mobileChat(r.Context(), lan, token, path, req)
 				if e != nil {
@@ -286,6 +291,12 @@ func (d *Desk) handler(addr, admin string, lan *LAN) http.Handler {
 		var result any = data{"ok": true}
 		var err error
 		switch path {
+		case "/api/upload":
+			problem(w, 403, "请用扫码配对的手机上传文件")
+			return
+		case "/api/inbox", "/api/reveal-file", "/api/preview-file":
+			d.lanInbox(w, r, req)
+			return
 		case "/api/state":
 			result = d.state(owner)
 		case "/api/jobs":
@@ -324,6 +335,8 @@ func (d *Desk) handler(addr, admin string, lan *LAN) http.Handler {
 			err = d.use(req)
 		case "/api/sessions":
 			result, err = ch.Sessions(ctx)
+		case "/api/receive":
+			result, err = d.receive(ctx, ch, req.Key, req.ID)
 		case "/api/history":
 			if req.Key == "" {
 				err = errors.New("请选择会话")
